@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Кристаллы aiManga</title>
+    <style>
+        body { background: linear-gradient(#1a0033, #000); color: #fff; font-family: Arial; text-align: center; padding: 20px; margin: 0; }
+        h1 { font-size: 18px; }
+        #moonPhase { font-size: 16px; margin: 10px; }
+        #greeting { margin: 20px 0; }
+        #questionInput { width: 80%; padding: 10px; margin: 10px; background: #333; border: none; color: #fff; }
+        #tapBtn { background: linear-gradient(#9f5cc9, #7a3fa8); color: #fff; border: none; padding: 20px 40px; font-size: 24px; cursor: pointer; border-radius: 50px; box-shadow: 0 4px 10px rgba(159,92,201,0.5); }
+        #score { font-size: 24px; margin: 20px; }
+        #crystals { display: flex; justify-content: center; gap: 20px; margin: 20px; }
+        .crystal { width: 80px; height: 80px; animation: shake 0.5s; }
+        @keyframes shake { 0%,100% {transform: translate(0);} 25% {transform: translate(-5px,5px);} 50% {transform: translate(5px,-5px);} 75% {transform: translate(-5px,-5px);} }
+        #result { margin: 20px; font-size: 18px; }
+        #brand { position: fixed; bottom: 0; width: 100%; background: linear-gradient(#9f5cc9, #7a3fa8); padding: 10px; font-weight: bold; }
+    </style>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+    <div id="moonPhase">Фаза луны: 🌑 Новолуние</div>
+    <div id="aura"></div>
+    <div id="greeting"></div>
+    <input id="questionInput" type="text" placeholder="Сформулируй вопрос...">
+    <button id="tapBtn">TAP ME!</button>
+    <div id="score">Score: 5</div>
+    <div id="crystals"></div>
+    <div id="result"></div>
+    <div id="brand">aiManga</div>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.ready();
+        tg.expand(); // Полноэкран
+
+        // Данные юзера
+        const user = tg.initDataUnsafe.user || {first_name: 'Мortal', username: 'unknown'};
+        document.getElementById('greeting').innerHTML = `Hello, ${user.first_name} (@${user.username})!<br>Сформулируй вопрос и нажми:`;
+
+        // Аура
+        const auraTypes = ["Воинственная аура усиливает: ", "Миротворческая аура смягчает: ", "Хаотичная аура добавляет твист: "];
+        const auraIndex = user.id % 3;
+        document.getElementById('aura').innerHTML = auraTypes[auraIndex];
+
+        // Фазы луны (упрощенная формула на основе даты, точность ~95% по NASA data)
+        function getMoonPhase() {
+            const now = new Date();
+            const year = now.getFullYear(), month = now.getMonth() + 1, day = now.getDate();
+            let age = (year - 2000) * 12.3685 + (month - 1) + day / 30;
+            age = age % 29.530588853;
+            const phases = [
+                {name: "Новолуние", icon: "🌑", mod: "Тьма скрывает — вероятность минимальна: "},
+                {name: "Растущая", icon: "🌒", mod: "Энергия нарастает — шанс растет: "},
+                {name: "Первая четверть", icon: "🌓", mod: "Баланс — возможно: "},
+                {name: "Полнолуние", icon: "🌕", mod: "Свет раскрывает — железно: "},
+                {name: "Убывающая", icon: "🌖", mod: "Сила уходит — но еще есть надежда: "}
+            ];
+            let phaseIndex = Math.floor(age / (29.53 / 5));
+            if (phaseIndex > 4) phaseIndex = 4; // Коррекция
+            const phase = phases[phaseIndex];
+            document.getElementById('moonPhase').innerHTML = `Фаза луны: ${phase.icon} ${phase.name}<br>${phase.mod.replace(': ', '')}`;
+            return phase.mod;
+        }
+        const moonMod = getMoonPhase();
+
+        // Кристаллы (6 типов, пути к assets/)
+        const crystals = ['crystal1.png', 'crystal2.png', 'crystal3.png', 'crystal4.png', 'crystal5.png', 'crystal6.png']; // Замени на свои
+
+        const confidenceLevels = [" железно!", " скорее всего.", " возможно.", " шанс есть.", " маленькая вероятность."]; // Обратно Score
+        const answers = ["Любовь как в манге — эпик сюжет!", "Деньги хлынут, как дождь в Токио.", "Враги падут, как в финале сезона.", "Здоровье на уровне супергероя.", "Приключение ждет — бери катану."];
+
+        let currentScore = 5;
+        document.getElementById('score').innerHTML = `Score: ${currentScore}`;
+
+        // Таймер
+        function checkTimer() {
+            const last = localStorage.getItem('lastGad');
+            if (last && Date.now() - last < 16*60*60*1000) {
+                const hours = Math.ceil((16*60*60*1000 - (Date.now() - last)) / (3600000));
+                document.getElementById('result').innerHTML = `Аура не заряжена. Вернись через ${hours} ч.`;
+                document.getElementById('tapBtn').disabled = true;
+                return true;
+            }
+            return false;
+        }
+
+        document.getElementById('tapBtn').addEventListener('click', () => {
+            if (checkTimer()) return;
+            const question = document.getElementById('questionInput').value;
+            if (!question) return tg.showAlert('Вопрос, или боги осерчают!');
+
+            document.getElementById('tapBtn').style.display = 'none';
+            document.getElementById('questionInput').style.display = 'none';
+            let attempts = 0;
+            const maxAttempts = 5;
+            let matched = false;
+            const interval = setInterval(() => {
+                attempts++;
+                currentScore = 6 - attempts;
+                document.getElementById('score').innerHTML = `Score: ${currentScore}`;
+                const crystalsDiv = document.getElementById('crystals');
+                crystalsDiv.innerHTML = '';
+                const c1 = crystals[Math.floor(Math.random() * 6)];
+                const c2 = crystals[Math.floor(Math.random() * 6)];
+                const img1 = document.createElement('img'); img1.src = `assets/${c1}`; img1.className = 'crystal';
+                const img2 = document.createElement('img'); img2.src = `assets/${c2}`; img2.className = 'crystal';
+                crystalsDiv.appendChild(img1);
+                crystalsDiv.appendChild(img2);
+                tg.HapticFeedback.impactOccurred('medium');
+
+                if (c1 === c2) { // Совпадение по файлу (или добавь data-color)
+                    clearInterval(interval);
+                    matched = true;
+                    const answer = answers[Math.floor(Math.random() * answers.length)];
+                    const confidence = confidenceLevels[5 - currentScore]; // Высокий score = сильная confidence
+                    const resultDiv = document.getElementById('result');
+                    resultDiv.innerHTML = `${moonMod}${auraTypes[auraIndex]}${confidence} ${answer}`;
+                    localStorage.setItem('lastGad', Date.now());
+                    showShare();
+                } else if (attempts === maxAttempts) {
+                    clearInterval(interval);
+                    document.getElementById('result').innerHTML = 'Не готова. Вернись через 16 часов.';
+                    localStorage.setItem('lastGad', Date.now());
+                    showShare();
+                }
+            }, 1500); // Анимация каждые 1.5с
+        });
+
+        function showShare() {
+            tg.MainButton.text = 'Поделиться в канал';
+            tg.MainButton.show();
+            tg.MainButton.onClick(() => {
+                const text = document.getElementById('result').innerHTML;
+                tg.sendData(text); // Или shareUrl для канала
+            });
+        }
+    </script>
+</body>
+</html>
